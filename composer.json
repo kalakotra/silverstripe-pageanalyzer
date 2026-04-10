@@ -1,0 +1,22 @@
+{
+    "name": "kalakotra/silverstripe-pageanalyzer",
+    "description": "AI-powered page content and SEO meta analyser for SilverStripe 6.1, powered by Kalakotra AIGateway.",
+    "type": "silverstripe-vendormodule",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.2",
+        "silverstripe/framework": "^6.1",
+        "silverstripe/cms": "^6.1",
+        "kalakotra/silverstripe-aigateway": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Kalakotra\\PageAnalyzer\\": "src/"
+        }
+    },
+    "extra": {
+        "expose": []
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

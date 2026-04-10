@@ -1,0 +1,47 @@
+---
+Name: pageanalyzer
+After:
+  - '#rootroutes'
+  - '#coreroutes'
+  - aigateway
+---
+
+# =============================================================================
+# DataExtension — applies AI analysis fields to SiteTree
+# =============================================================================
+# To limit to specific page types, replace SiteTree with e.g.:
+#   App\Pages\BlogPost:
+#     extensions:
+#       - Kalakotra\PageAnalyzer\Extensions\PageAnalyzerExtension
+# =============================================================================
+
+SilverStripe\CMS\Model\SiteTree:
+  extensions:
+    - Kalakotra\PageAnalyzer\Extensions\PageAnalyzerExtension
+    - Kalakotra\PageAnalyzer\Extensions\PageAnalyzerCMSExtension
+
+# =============================================================================
+# SilverStripe Injector — wire PageAnalysisService
+# =============================================================================
+
+SilverStripe\Core\Injector\Injector:
+
+  Kalakotra\PageAnalyzer\Services\PageAnalysisService:
+    class: Kalakotra\PageAnalyzer\Services\PageAnalysisService
+    constructor:
+      gateway: '%$Kalakotra\AIGateway\Services\AIGatewayService'
+      logger:  '%$Psr\Log\LoggerInterface'
+
+# =============================================================================
+# PageAnalysisService — configurable limits
+# =============================================================================
+# Override per-project:
+#   Kalakotra\PageAnalyzer\Services\PageAnalysisService:
+#     meta_title_max: 60
+#     meta_description_max: 160
+# =============================================================================
+
+Kalakotra\PageAnalyzer\Services\PageAnalysisService:
+  meta_title_max: 60
+  meta_description_max: 160
+  caller_context: 'page-analysis'
