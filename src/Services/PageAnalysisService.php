@@ -173,7 +173,10 @@ class PageAnalysisService
         INSTRUCTIONS:
         1. Generate an optimised Meta Title (STRICTLY maximum {$titleMax} characters) that includes the focus keywords.
         2. Generate an optimised Meta Description (STRICTLY maximum {$descMax} characters) that encourages clicks and includes the keywords.
-        3. Optimise the HTML page content for the focus keywords (H1, H2, paragraph structure).
+        3. Optimise the HTML page content for the focus keywords (H1, H2, paragraph structure). H1 is page title and it's in the template outside of this prompt and should not be changed. Only modify the content within the <p>, <h2>, <ul>, <ol> and similar tags. Do NOT add or remove entire sections of content, only optimise what is already there.
+
+         Remember, your response MUST be a valid JSON object with keys: meta_title, meta_description, content.
+         Do NOT include any explanatory text, markdown formatting, or non-JSON content.
 
         Respond EXCLUSIVELY with a valid JSON object with keys: meta_title, meta_description, content.
         PROMPT;

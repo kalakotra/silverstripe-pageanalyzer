@@ -51,8 +51,8 @@ class PageAnalyzerCMSExtension extends Extension
         // on the page DataObject via AJAX. setShouldRefresh() reloads the CMS
         // after the action completes so the AI Analysis tab shows new data.
         $analyseAction = CustomAction::create('doAnalyseWithAI', 'Analyse with AI')
-            ->setShouldRefresh(false)
-            ->setRedirectURL('/admin/pages/edit/show/' . $page->ID . '#Root_AIAnalysis')
+            ->setShouldRefresh(true)
+            ->setRedirectURL('/admin/pages/edit/show/' . $page->ID)
             ->addExtraClass('btn-primary')
             ->setDescription('Generates SEO recommendations using the active AI provider.');
 
