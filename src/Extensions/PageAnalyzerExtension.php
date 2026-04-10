@@ -7,6 +7,8 @@ namespace Kalakotra\PageAnalyzer\Extensions;
 use Psr\Log\LoggerInterface;
 use SilverStripe\Core\Extension;
 use SilverStripe\Core\Injector\Injector;
+use SilverStripe\Forms\HeaderField;
+use SilverStripe\Forms\HiddenField;
 use SilverStripe\ORM\FieldType\DBHTMLText;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\LiteralField;
@@ -56,6 +58,22 @@ class PageAnalyzerExtension extends Extension
         'AnalysisModelUsed'   => 'Varchar(128)',
     ];
 
+    private static array $scaffold_cms_fields_settings = [
+        'ignoreFields' => [
+            'FocusKeywords',
+
+            // AI analysis output
+            'AIRecommendedContent',
+            'AIRecommendedMetaTitle',
+            'AIRecommendedMetaDescription',
+
+            // State flags
+            'HasAIRecommendation',
+            'LastAnalysedAt',
+            'AnalysisModelUsed',
+        ],
+    ];
+
     // =========================================================================
     // CMS Fields
     // =========================================================================
@@ -94,26 +112,31 @@ class PageAnalyzerExtension extends Extension
             $fields->addFieldToTab('Root.AIAnalysis', LiteralField::create(
                 'AnalysisMeta',
                 '<p class="pageanalyzer-meta">No analysis run yet. '
-                . 'Click <strong>🤖 Analyse with AI</strong> in the toolbar above to generate recommendations.</p>',
+                . 'Click <strong>Analyse with AI</strong> to generate recommendations.</p>',
             ));
         }
 
-        // ── SEO Meta comparison section
         $fields->addFieldToTab('Root.AIAnalysis', LiteralField::create(
-            'SeoSectionHeader',
-            '<h4 class="pageanalyzer-section-title">SEO Meta Recommendations</h4>',
+            'ContentSectionSeparator',
+            '<hr />',
         ));
+
+        // ── SEO Meta comparison section
+        $fields->addFieldToTab('Root.AIAnalysis', HeaderField::create('ContentComparisonHeader', 'AI SEO Meta Description')->setHeadingLevel(3));
 
         $fields->addFieldToTab('Root.AIAnalysis', LiteralField::create(
             'MetaComparisonTable',
             $this->buildMetaComparisonTable(),
         ));
 
-        // ── AI Recommended Content section
         $fields->addFieldToTab('Root.AIAnalysis', LiteralField::create(
-            'ContentSectionHeader',
-            '<h4 class="pageanalyzer-section-title">Optimised Content</h4>',
+            'ContentSectionSeparator',
+            '<hr />',
         ));
+        
+        // ── AI Recommended Content section
+        $fields->addFieldToTab('Root.AIAnalysis', HeaderField::create('ContentComparisonHeader', 'AI Optimised Content')->setHeadingLevel(3));
+
 
         $fields->addFieldToTab('Root.AIAnalysis', LiteralField::create(
             'ContentComparison',
@@ -122,7 +145,7 @@ class PageAnalyzerExtension extends Extension
 
         // Hidden readonly field — lets SS form binding read HasAIRecommendation
         $fields->addFieldsToTab('Root.AIAnalysis', [
-            ReadonlyField::create('HasAIRecommendation', '')->setTitle(''),
+            HiddenField::create('HasAIRecommendation', '')->setTitle(''),
         ]);
     }
 
@@ -222,8 +245,8 @@ class PageAnalyzerExtension extends Extension
     {
         return '<div class="pageanalyzer-indicator-banner">'
             . '<strong>💡 AI has suggestions for SEO improvements.</strong> '
-            . 'Review the recommendations below. Use <strong>✅ Apply All AI Changes</strong> '
-            . 'in the toolbar to apply them.'
+            //. 'Review the recommendations below. Use <strong>✅ Apply All AI Changes</strong> '
+            //. 'in the toolbar to apply them.'
             . '</div>';
     }
 
@@ -248,42 +271,7 @@ class PageAnalyzerExtension extends Extension
 
         return <<<HTML
         <div class="pageanalyzer-comparison-wrap">
-          <table class="pageanalyzer-comparison-table">
-            <thead>
-              <tr>
-                <th class="col-label">Field</th>
-                <th class="col-current">Current Value</th>
-                <th class="col-ai">AI Recommendation</th>
-              </tr>
-            </thead>
-            <tbody>
-
-              <!-- Meta Title row -->
-              <tr>
-                <td class="col-label"><strong>Meta Title</strong><br><small>Max 60 characters</small></td>
-                <td class="col-current">
-                  <div class="pageanalyzer-value">{$currentTitle}</div>
-                  {$this->charBadge($currentTitleLen, 60)}
-                </td>
-                <td class="col-ai">
-                  {$this->renderAIValue($recommendedTitle, $recommendedTitleLen, 60, $noRecommendation, $emptyMsg)}
-                </td>
-              </tr>
-
-              <!-- Meta Description row -->
-              <tr>
-                <td class="col-label"><strong>Meta Description</strong><br><small>Max 160 characters</small></td>
-                <td class="col-current">
-                  <div class="pageanalyzer-value">{$currentDesc}</div>
-                  {$this->charBadge($currentDescLen, 160)}
-                </td>
-                <td class="col-ai">
-                  {$this->renderAIValue($recommendedDesc, $recommendedDescLen, 160, $noRecommendation, $emptyMsg)}
-                </td>
-              </tr>
-
-            </tbody>
-          </table>
+            {$this->renderAIValue($recommendedDesc, $recommendedDescLen, 160, $noRecommendation, $emptyMsg)}
         </div>
         HTML;
     }
@@ -305,16 +293,7 @@ class PageAnalyzerExtension extends Extension
 
         return <<<HTML
         <div class="pageanalyzer-comparison-wrap pageanalyzer-comparison-wrap--content">
-          <div class="pageanalyzer-content-cols">
-            <div class="pageanalyzer-content-col">
-              <div class="pageanalyzer-content-col-header">Current Content</div>
-              <div class="pageanalyzer-content-preview">{$currentContent}</div>
-            </div>
-            <div class="pageanalyzer-content-col pageanalyzer-content-col--ai">
-              <div class="pageanalyzer-content-col-header">AI Recommendation</div>
-              <div class="pageanalyzer-content-preview">{$aiContent}</div>
-            </div>
-          </div>
+          {$aiContent}
         </div>
         HTML;
     }
