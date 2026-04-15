@@ -7,7 +7,6 @@ namespace Kalakotra\PageAnalyzer\Extensions;
 use SilverStripe\Core\Extension;
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Forms\FieldList;
-use Lekoala\CmsActions\CustomAction;
 
 /**
  * Extends SiteTree to inject AI action buttons into the CMS toolbar.
@@ -30,6 +29,8 @@ use Lekoala\CmsActions\CustomAction;
  */
 class PageAnalyzerCMSExtension extends Extension
 {
+    private const CUSTOM_ACTION_CLASS = 'LeKoala\\CmsActions\\CustomAction';
+
     // No allowed_actions needed — all handlers are on the DataObject extension.
 
     // =========================================================================
@@ -44,13 +45,18 @@ class PageAnalyzerCMSExtension extends Extension
             return;
         }
 
+        if (!class_exists(self::CUSTOM_ACTION_CLASS)) {
+            return;
+        }
+
         $majorActions = $actions->fieldByName('MajorActions') ?? $actions;
 
         // ── Primary: "Analyse with AI" ────────────────────────────────────────
         // CustomAction routes the click to PageAnalyzerExtension::doAnalyseWithAI()
         // on the page DataObject via AJAX. setShouldRefresh() reloads the CMS
         // after the action completes so the AI Analysis tab shows new data.
-        $analyseAction = CustomAction::create('doAnalyseWithAI', 'Analyse with AI')
+        $customActionClass = self::CUSTOM_ACTION_CLASS;
+        $analyseAction = $customActionClass::create('doAnalyseWithAI', 'Analyse with AI')
             ->setShouldRefresh(true)
             ->setRedirectURL('/admin/pages/edit/show/' . $page->ID)
             ->addExtraClass('btn-primary')

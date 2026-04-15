@@ -1,6 +1,6 @@
-# Page Analyzer for SilverStripe 6
+# Page Analyzer for SilverStripe 5
 
-AI-powered page content and SEO meta analyzer for SilverStripe 6.1+. Automatically generates optimized Meta Titles, Meta Descriptions, and page content suggestions powered by your configured AI provider (OpenAI, Gemini, or Anthropic Claude).
+AI-powered page content and SEO meta analyzer for SilverStripe 5.4+. Automatically generates optimized Meta Titles, Meta Descriptions, and page content suggestions powered by your configured AI provider (OpenAI, Gemini, or Anthropic Claude).
 
 Integrates seamlessly with **Kalakotra AIGateway** for provider abstraction and audit logging.
 
@@ -20,7 +20,7 @@ Integrates seamlessly with **Kalakotra AIGateway** for provider abstraction and 
 ## Requirements
 
 - **PHP**: 8.2+
-- **SilverStripe**: 6.1+
+- **SilverStripe**: 5.4+
 - **Kalakotra AIGateway**: \* (latest version)
 - **lekoala/silverstripe-cms-actions**: For custom toolbar actions
 
