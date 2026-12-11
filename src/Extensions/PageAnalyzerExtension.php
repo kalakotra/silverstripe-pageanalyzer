@@ -269,9 +269,16 @@ class PageAnalyzerExtension extends Extension
         $noRecommendation = !$this->owner->HasAIRecommendation;
         $emptyMsg         = '<em class="pageanalyzer-empty">No recommendation — click 🤖 Analyse with AI in the toolbar.</em>';
 
+        $titleHtml = $this->renderAIValue($recommendedTitle, $recommendedTitleLen, 60, $noRecommendation, $emptyMsg);
+        $descHtml  = $this->renderAIValue($recommendedDesc, $recommendedDescLen, 160, $noRecommendation, $emptyMsg);
+
         return <<<HTML
         <div class="pageanalyzer-comparison-wrap">
-            {$this->renderAIValue($recommendedDesc, $recommendedDescLen, 160, $noRecommendation, $emptyMsg)}
+            <p><strong>Meta Title</strong></p>
+            {$titleHtml}
+            <hr />
+            <p><strong>Meta Description</strong></p>
+            {$descHtml}
         </div>
         HTML;
     }

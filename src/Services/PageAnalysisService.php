@@ -10,6 +10,7 @@ use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Injector\Injectable;
 use Kalakotra\AIGateway\Exceptions\AIProviderException;
 use Kalakotra\AIGateway\Services\AIGatewayService;
+use Kalakotra\PageAnalyzer\Extensions\PageAnalyzerExtension;
 use Kalakotra\PageAnalyzer\Exceptions\PageAnalysisException;
 
 /**
@@ -33,6 +34,8 @@ class PageAnalysisService
     use Configurable;
     use Injectable;
 
+    private const CONTENT_TEXT_MAX = 3000;
+
     /**
      * Maximum length enforced on AI-returned meta title before saving.
      * @config
@@ -50,6 +53,12 @@ class PageAnalysisService
      * @config
      */
     private static string $caller_context = 'page-analysis';
+
+    /**
+     * Token limit for AI response generation.
+     * @config
+     */
+    private static int $max_tokens = 2048;
 
     // =========================================================================
     // Constructor
@@ -83,7 +92,7 @@ class PageAnalysisService
             $dto = $this->gateway->ask($prompt, [
                 'system'         => $this->buildSystemPrompt(),
                 'temperature'    => 0.4,   // Lower temperature = more deterministic JSON output
-                'max_tokens'     => 1024,
+                'max_tokens'     => $this->resolveMaxTokens(),
                 'caller_class'   => static::class,
                 'caller_context' => self::config()->get('caller_context'),
             ]);
@@ -122,8 +131,8 @@ class PageAnalysisService
     private function buildSystemPrompt(): string
     {
         return <<<PROMPT
-        You are an expert in web SEO optimisation.
-        Your sole task is to analyse the provided content and return recommendations.
+        You are an experienced SEO content expert specializing in business startups, self-employment, and consulting for sole proprietorships in Lower Austria.
+        Your sole task is to analyse the provided content and return best in class recommendations.
 
         CRITICAL FORMATTING RULE:
         - Respond EXCLUSIVELY with a valid JSON object.
@@ -134,9 +143,10 @@ class PageAnalysisService
 
         Required JSON structure:
         {
-          "meta_title": "string, max 60 characters",
-          "meta_description": "string, max 160 characters",
-          "content": "string, optimised HTML content"
+        "meta_title": "string, max 60 characters",
+        "meta_description": "string, max 160 characters",
+        "meta_keywords": "comma seperated list of keywords/phrases, max 5",
+        "content": "string, optimised HTML content"
         }
         PROMPT;
     }
@@ -151,35 +161,309 @@ class PageAnalysisService
         $currentTitle  = trim((string) $page->MetaTitle) ?: trim((string) $page->Title);
         $currentDesc   = trim((string) $page->MetaDescription);
 
-        // Strip HTML tags for a clean text input to the model
-        $contentText = strip_tags((string) $page->Content);
-        // Truncate to avoid exceeding token limits on very long pages
-        $contentText = mb_substr($contentText, 0, 3000);
+        $contentText = $this->buildContentTextFromRenderedPage($page);
 
         $titleMax = self::config()->get('meta_title_max');
         $descMax  = self::config()->get('meta_description_max');
 
         return <<<PROMPT
-        Analyse the following web page and generate SEO recommendations.
+        Analyse the webpage excerpt and generate SEO recommendations.
 
         FOCUS KEYWORDS: {$focusKeywords}
 
-        CURRENT META TITLE: {$currentTitle}
-        CURRENT META DESCRIPTION: {$currentDesc}
+        PAGE URL: {$page->Link()}
 
-        PAGE CONTENT:
+        ## INSTRUCTIONS:
+        1. Generate an optimised Meta-Title.
+        2. Generate an optimised Meta-Description.
+        3. Generate relevant Meta-Keywords.
+        4. Optimise the HTML webpage excerpt.
+
+        ### Requirements for Meta-Descriptions
+        1. Character limit: Maximum of 160 characters (including spaces)
+        2. SEO optimization: Use relevant keywords or popular synonyms for the main keyword from the input data
+        3. User-friendliness: Write in an engaging and understandable style, and use special characters such as checkmarks for formatting
+        4. Call-to-action: Include subtle calls to action where possible
+        5. Completeness: Avoid truncated sentences at the end
+
+        ### Requirements for Meta-Titles
+        1. Character limit: 51 to 60 characters, including spaces
+        2. SEO optimization: Includes the relevant main keyword (preferably at the beginning)
+        3. User-friendliness: Write in a meaningful, engaging, unique, and understandable way
+
+        ### Procedure for Meta content
+        1. Identify the most important keywords from the page title, page url path, focus keywords (if any) and webpage excerpt
+        2. Summarize the core content in a concise sentence
+        3. Add value or a call-to-action, if appropriate
+        4. Check the character count (max. 160) for the meta description
+        5. Check the character count (max. 60) for the title
+        6. Optimize for readability and relevance
+
+        ### Requirements for webpage content
+        1. Optimize the text:
+        - Snappy page title and intro text
+        - Clearly structured (paragraphs, subheadings)
+        - Easy to understand and focused on benefits
+        - Optimize for readability and relevance
+        - SEO-optimized (natural keyword integration, no over-optimization)
+        - Tone: professional, trustworthy, yet warm and approachable
+        - Target audience: founders and sole proprietors
+        2. Pay special attention to:
+        - Clear value proposition
+        - Concrete benefits for customers
+        - Building trust
+        - Calls to action
+        3. Use FAQ-style if appropriate
+        4. Only modify the content within paragraphs, headings, lists and similar tags.
+        5. Do NOT use Emoji's or excessive dashes
+        6. Do NOT remove entire sections of content, only optimise what is already there.
+        7. Keep the page flow, structure and embedded elements like media (images, video) or iframes.
+
+        Respond EXCLUSIVELY with a valid JSON object with keys: meta_keywords, meta_title, meta_description, content.
+        Do NOT include any explanatory or reasoning text, markdown formatting, or non-JSON content.
+
+        WEBPAGE EXCERPT:
         {$contentText}
-
-        INSTRUCTIONS:
-        1. Generate an optimised Meta Title (STRICTLY maximum {$titleMax} characters) that includes the focus keywords.
-        2. Generate an optimised Meta Description (STRICTLY maximum {$descMax} characters) that encourages clicks and includes the keywords.
-        3. Optimise the HTML page content for the focus keywords (H1, H2, paragraph structure). H1 is page title and it's in the template outside of this prompt and should not be changed. Only modify the content within the <p>, <h2>, <ul>, <ol> and similar tags. Do NOT add or remove entire sections of content, only optimise what is already there.
-
-         Remember, your response MUST be a valid JSON object with keys: meta_title, meta_description, content.
-         Do NOT include any explanatory text, markdown formatting, or non-JSON content.
-
-        Respond EXCLUSIVELY with a valid JSON object with keys: meta_title, meta_description, content.
         PROMPT;
+    }
+
+    /**
+     * Build analysis text from page content without issuing internal test requests.
+     *
+    * This avoids side effects of Director::test() inside CMS runtime while still
+    * preferring rendered frontend HTML from the live URL.
+     */
+    private function buildContentTextFromRenderedPage(SiteTree $page): string
+    {
+        $content = (string) $page->Content;
+        $fallback = $this->normaliseText(
+            mb_substr($this->stripLayoutTags($content), 0, self::CONTENT_TEXT_MAX)
+        );
+
+        $absoluteUrl = $this->resolveAbsolutePageUrl($page);
+        $renderedHtml = $this->fetchRenderedHtml($absoluteUrl);
+
+        if ($renderedHtml === null) {
+            $this->logger->debug('[PageAnalyzer] Rendered HTML unavailable, using Content fallback', [
+                'page_id' => $page->ID,
+                'url'     => $absoluteUrl,
+            ]);
+
+            return $fallback;
+        }
+
+        // Prefer explicitly marked sections if present.
+        $mainHtml = $this->extractAiCheckInnerHtml($renderedHtml);
+        if ($mainHtml === null) {
+            // If no data-aicheck exists, still use full rendered HTML as requested.
+            $mainHtml = $renderedHtml;
+        }
+
+        $mainText = $this->normaliseText(
+            mb_substr($this->stripLayoutTags($mainHtml), 0, self::CONTENT_TEXT_MAX)
+        );
+
+        return $mainText !== '' ? $mainText : $fallback;
+    }
+
+    /**
+     * Resolve an absolute URL for the page for outbound HTTP rendering fetches.
+     */
+    private function resolveAbsolutePageUrl(SiteTree $page): string
+    {
+        $absolute = trim((string) $page->AbsoluteLink());
+
+        if ($absolute !== '') {
+            return $absolute;
+        }
+
+        return (string) $page->Link();
+    }
+
+    /**
+     * Fetch rendered HTML via outbound HTTP without mutating SilverStripe globals.
+     */
+    private function fetchRenderedHtml(string $url): ?string
+    {
+        $html = $this->fetchRenderedHtmlViaStream($url);
+        if ($html !== null) {
+            return $html;
+        }
+
+        return $this->fetchRenderedHtmlViaCurl($url);
+    }
+
+    private function fetchRenderedHtmlViaStream(string $url): ?string
+    {
+        if (!ini_get('allow_url_fopen')) {
+            return null;
+        }
+
+        $context = stream_context_create([
+            'http' => [
+                'method'        => 'GET',
+                'timeout'       => 8,
+                'ignore_errors' => true,
+                'header'        => "Accept: text/html\r\nUser-Agent: PageAnalyzer/1.0\r\n",
+            ],
+        ]);
+
+        $html = @file_get_contents($url, false, $context);
+        if ($html === false || trim($html) === '') {
+            return null;
+        }
+
+        $status = $this->extractHttpStatusCode($http_response_header ?? []);
+        if ($status >= 400) {
+            return null;
+        }
+
+        return (string) $html;
+    }
+
+    private function fetchRenderedHtmlViaCurl(string $url): ?string
+    {
+        if (!function_exists('curl_init')) {
+            return null;
+        }
+
+        $handle = curl_init($url);
+        if ($handle === false) {
+            return null;
+        }
+
+        curl_setopt_array($handle, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 5,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_TIMEOUT        => 8,
+            CURLOPT_HTTPHEADER     => ['Accept: text/html'],
+            CURLOPT_USERAGENT      => 'PageAnalyzer/1.0',
+        ]);
+
+        $response = curl_exec($handle);
+        $status   = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        curl_close($handle);
+
+        if (!is_string($response) || trim($response) === '' || $status >= 400) {
+            return null;
+        }
+
+        return $response;
+    }
+
+    private function extractHttpStatusCode(array $responseHeaders): int
+    {
+        foreach ($responseHeaders as $header) {
+            if (preg_match('/^HTTP\/\S+\s+(\d{3})/i', (string) $header, $matches)) {
+                return (int) $matches[1];
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * Ensure max_tokens sent to provider is always valid (> 0).
+     */
+    private function resolveMaxTokens(): int
+    {
+        $configured = (int) self::config()->get('max_tokens');
+
+        if ($configured < 1) {
+            $this->logger->warning('[PageAnalyzer] Invalid max_tokens config detected, using fallback', [
+                'configured' => $configured,
+                'fallback'   => 2048,
+            ]);
+
+            return 2048;
+        }
+
+        return $configured;
+    }
+
+    /**
+     * Remove layout/structural tags (div, section, nav, …) but preserve semantic
+     * content tags (p, h1–h6, ul, ol, li, a, strong, em, …) so the model
+     * sees the readable HTML structure without irrelevant wrapper markup.
+     *
+     * Tags whose content should also be removed (script, style) are stripped
+     * with their content first, before the allow-list pass.
+     */
+    private function stripLayoutTags(string $html): string
+    {
+        // 1. Remove script/style blocks entirely (content + tag).
+        $html = (string) preg_replace('/<(script|style)\b[^>]*>.*?<\/\1>/is', '', $html);
+
+        // 2. Strip all tags except the semantic allow-list.
+        //    Layout tags (div, section, article, header, footer, nav, aside,
+        //    main, figure, form, fieldset, label, …) are removed but their
+        //    text content is kept because strip_tags only removes the tags.
+        return strip_tags($html, [
+            'p', 'br',
+            'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+            'ul', 'ol', 'li',
+            'a', 'strong', 'b', 'em', 'i', 'u', 's',
+            'span', 'small', 'abbr', 'cite', 'q',
+            'table', 'thead', 'tbody', 'tr', 'th', 'td',
+            'blockquote', 'figure', 'figcaption',
+            'img',
+        ]);
+    }
+
+    /**
+     * Concatenate innerHTML of every element carrying the data-aicheck attribute.
+     * Uses DOMDocument so nested same-tag elements are handled correctly.
+     */
+    private function extractAiCheckInnerHtml(string $html): ?string
+    {
+        $doc = new \DOMDocument();
+
+        // Suppress parser warnings for real-world HTML; force UTF-8 encoding.
+        @$doc->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NOERROR);
+
+        $xpath = new \DOMXPath($doc);
+
+        // Find all elements with a data-aicheck attribute (any tag, any value).
+        $nodes = $xpath->query('//*[@data-aicheck]');
+
+        if ($nodes === false || $nodes->length === 0) {
+            return null;
+        }
+
+        $parts = [];
+        foreach ($nodes as $node) {
+            $inner = '';
+            foreach ($node->childNodes as $child) {
+                $inner .= $doc->saveHTML($child);
+            }
+            $inner = trim($inner);
+            if ($inner !== '') {
+                $parts[] = $inner;
+            }
+        }
+
+        return $parts !== [] ? implode("\n", $parts) : null;
+    }
+
+    /**
+     * Compress whitespace to keep prompt compact and token-efficient.
+     */
+    private function normaliseText(string $text): string
+    {
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace('/\s+/u', ' ', $text) ?? $text;
+
+        return trim($text);
+    }
+
+    /**
+     * Remove ASCII control chars that are invalid in JSON strings.
+     */
+    private function stripInvalidControlChars(string $value): string
+    {
+        return (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', ' ', $value);
     }
 
     // =========================================================================
@@ -203,16 +487,29 @@ class PageAnalysisService
 
         $decoded = json_decode($jsonStr, associative: true);
 
+        // Retry once after stripping invalid control chars.
         if (json_last_error() !== JSON_ERROR_NONE) {
+            $sanitised = $this->stripInvalidControlChars($jsonStr);
+            if ($sanitised !== $jsonStr) {
+                $decoded = json_decode($sanitised, associative: true);
+                $jsonStr = $sanitised;
+            }
+        }
+
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            $jsonError = json_last_error_msg();
+            $likelyTruncated = !str_ends_with(rtrim($jsonStr), '}');
+
             $this->logger->warning('[PageAnalyzer] JSON parse failed', [
-                'error' => json_last_error_msg(),
+                'error' => $jsonError,
+                'likely_truncated' => $likelyTruncated,
                 'raw'   => mb_substr($raw, 0, 500),
             ]);
 
             throw new PageAnalysisException(
                 message: sprintf(
                     'AI returned invalid JSON (%s). Raw response: %s',
-                    json_last_error_msg(),
+                    $jsonError,
                     mb_substr($raw, 0, 300),
                 ),
                 reason: 'json_parse',
@@ -343,7 +640,7 @@ class PageAnalysisService
      */
     private function assertExtensionApplied(SiteTree $page): void
     {
-        if (!$page->hasExtension(\Kalakotra\PageAnalyzer\Extensions\PageAnalyzerExtension::class)) {
+        if (!$page->hasExtension(PageAnalyzerExtension::class)) {
             throw new PageAnalysisException(
                 message: sprintf(
                     'PageAnalyzerExtension is not applied to %s. '
